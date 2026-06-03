@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>סימולציית מומנט אינרציה של דסקית ומשקולות</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            gap: 20px;
+        }
+        .panel {
+            flex: 1;
+            min-width: 300px;
+        }
+        .visual-panel {
+            flex: 1;
+            min-width: 350px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #fafafa;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        h1, h2 {
+            color: #2c3e50;
+            margin-top: 0;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+        input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+        .result-box {
+            background-color: #e8f4fd;
+            border-right: 5px solid #2196F3;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 20px;
+            font-size: 1.1em;
+        }
+        canvas {
+            background: #ffffff;
+            border: 1px solid #ddd;
+            border-radius: 50%;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .error {
+            color: #d32f2f;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<h1>סימולטור מומנט אינרציה: דסקית עם משקולות</h1>
+<p>שנו את הפרמטרים בטופס כדי לראות כיצד מומנט האינרציה והמבנה הוויזואלי משתנים בזמן אמת.</p>
+
+<div class="container">
+    <div class="panel">
+        <h2>נתוני המערכת</h2>
+        
+        <div class="input-group">
+            <label>מסת הדסקית (ק"ג):</label>
+            <input type="number" id="diskMass" value="2" step="0.1" min="0">
+        </div>
+        <div class="input-group">
+            <label>רדיוס הדסקית כולו (ס"מ):</label>
+            <input type="number" id="diskRadius" value="30" step="1" min="1">
+        </div>
+        <hr>
+        <div class="input-group">
+            <label>מסת כל משקולת (ק"ג):</label>
+            <input type="number" id="weightMass" value="0.5" step="0.05" min="0">
+        </div>
+        <hr>
+        <div class="input-group">
+            <label>מספר משקולות ברדיוס קטן (0-8):</label>
+            <input type="number" id="numSmall" value="4" min="0" max="8">
+        </div>
+        <div class="input-group">
+            <label>מרחק הרדיוס הקטן מהמרכז (ס"מ):</label>
+            <input type="number" id="rSmall" value="12" step="1" min="0">
+        </div>
+        <hr>
+        <div class="input-group">
+            <label>מספר משקולות ברדיוס גדול (0-8):</label>
+            <input type="number" id="numLarge" value="4" min="0" max="8">
+        </div>
+        <div class="input-group">
+            <label>מרחק הרדיוס הגדול מהמרכז (ס"מ):</label>
+            <input type="number" id="rLarge" value="24" step="1" min="0">
+        </div>
+
+        <div id="errorMessage" class="error"></div>
+
+        <div class="result-box">
+            <strong>מומנט האינרציה הכולל (I):</strong><br>
+            <span id="resultVal">0</span> kg·m²
+        </div>
+    </div>
+
+    <div class="visual-panel">
+        <canvas id="simCanvas" width="360" height="360"></canvas>
+        <p style="font-size: 0.85em; color: #666; margin-top: 10px;">הערה: הדסקית מוצגת באנימציית סיבוב לצורך המחשה ויזואלית.</p>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let currentAngle = 0;
+
+    // האזנה לשינויים בכל השדות
+    const inputs = ['diskMass', 'diskRadius', 'weightMass', 'numSmall', 'rSmall', 'numLarge', 'rLarge'];
+    inputs.forEach(id => {
+        document.getElementById(id).addEventListener('input', updateSimulation);
+    });
+
+    function updateSimulation() {
+        const M_disk = parseFloat(document.getElementById('diskMass').value) || 0;
+        const R_cm = parseFloat(document.getElementById('diskRadius').value) || 0;
+        const m_weight = parseFloat(document.getElementById('weightMass').value) || 0;
+        const n_small = Math.min(8, Math.max(0, parseInt(document.getElementById('numSmall').value) || 0));
+        const r_small_cm = parseFloat(document.getElementById('rSmall').value) || 0;
+        const n_large = Math.min(8, Math.max(0, parseInt(document.getElementById('numLarge').value) || 0));
+        const r_large_cm = parseFloat(document.getElementById('rLarge').value) || 0;
+
+        const errorDiv = document.getElementById('errorMessage');
+        errorDiv.innerText = "";
+
+        if (r_small_cm > R_cm || r_large_cm > R_cm) {
+            errorDiv.innerText = "אזהרה: רדיוסי המשקולות אינם יכולים להיות גדולים מרדיוס הדסקית!";
+        }
+
+        const R = R_cm / 100;
+        const r_small = r_small_cm / 100;
+        const r_large = r_large_cm / 100;
+
+        const I_disk = 0.5 * M_disk * Math.pow(R, 2);
+        const I_small = n_small * m_weight * Math.pow(r_small, 2);
+        const I_large = n_large * m_weight * Math.pow(r_large, 2);
+        const I_total = I_disk + I_small + I_large;
+
+        document.getElementById('resultVal').innerText = I_total.toFixed(5);
+    }
+
+    // פונקציה שמנהלת את חלוקת המיקומים הסימטרית
+    function drawSlotsAndWeights(count, radius, color, centerX, centerY) {
+        // מפת סימטריה אופטימלית ל-8 גומות (אינדקסים 0 עד 7)
+        const symmetryMap = {
+            0: [],
+            1: [0],                                  // משקולת בודדת
+            2: [0, 4],                               // קצוות מנוגדים (מאוזן!)
+            3: [0, 3, 5],                            // משולש שווה שוקיים רחב
+            4: [0, 2, 4, 6],                         // צלב מושלם (מאוזן!)
+            5: [1, 2, 4, 6, 7],                      // צלב + השלמה (הופכי ל-3)
+            6: [1, 2, 3, 5, 6, 7],                   // משושה - משאיר 0 ו-4 ריקים (מאוזן!)
+            7: [1, 2, 3, 4, 5, 6, 7],                // הכל חוץ מאחד
+            8: [0, 1, 2, 3, 4, 5, 6, 7]              // טבעת מלאה (מאוזן!)
+        };
+
+        const activeSlots = symmetryMap[count] || [];
+
+        for (let i = 0; i < 8; i++) {
+            let angle = i * (Math.PI / 4) + currentAngle;
+            let x = centerX + radius * Math.cos(angle);
+            let y = centerY + radius * Math.sin(angle);
+
+            if (activeSlots.includes(i)) {
+                // ציור משקולת מלאה
+                ctx.beginPath();
+                ctx.arc(x, y, 10, 0, 2 * Math.PI);
+                ctx.fillStyle = color;
+                ctx.fill();
+                ctx.strokeStyle = '#2c3e50';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            } else {
+                // ציור גומה ריקה
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.strokeStyle = '#b2bec3';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        
+        const R_cm = parseFloat(document.getElementById('diskRadius').value) || 30;
+        const r_small_cm = parseFloat(document.getElementById('rSmall').value) || 12;
+        const r_large_cm = parseFloat(document.getElementById('rLarge').value) || 24;
+        const n_small = parseInt(document.getElementById('numSmall').value) || 0;
+        const n_large = parseInt(document.getElementById('numLarge').value) || 0;
+
+        const scale = 150 / R_cm; 
+        const drawR = R_cm * scale;
+        const drawRSmall = r_small_cm * scale;
+        const drawRLarge = r_large_cm * scale;
+
+        // 1. ציור הדסקית
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, drawR, 0, 2 * Math.PI);
+        ctx.fillStyle = '#e0e0e0';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#7f8c8d';
+        ctx.stroke();
+
+        // קו סימון לסיבוב
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.lineTo(centerX + drawR * Math.cos(currentAngle), centerY + drawR * Math.sin(currentAngle));
+        ctx.strokeStyle = '#bdc3c7';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 2. מסלולים מקווקוים
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = '#b2bec3';
+        ctx.lineWidth = 1;
+        
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, drawRSmall, 0, 2 * Math.PI);
+        ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, drawRLarge, 0, 2 * Math.PI);
+        ctx.stroke();
+        
+        ctx.setLineDash([]); 
+
+        // 3. ציור המשקולות בפיזור סימטרי
+        drawSlotsAndWeights(n_small, drawRSmall, '#2196F3', centerX, centerY);
+        drawSlotsAndWeights(n_large, drawRLarge, '#e74c3c', centerX, centerY);
+
+        // ציר מרכזי
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 5, 0, 2 * Math.PI);
+        ctx.fillStyle = '#2c3e50';
+        ctx.fill();
+
+        currentAngle += 0.005;
+        requestAnimationFrame(draw);
+    }
+
+    // הפעלה
+    updateSimulation();
+    draw();
+</script>
+
+</body>
+</html>
